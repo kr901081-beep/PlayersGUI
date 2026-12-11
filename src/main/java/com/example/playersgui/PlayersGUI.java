@@ -9,8 +9,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -53,72 +55,142 @@ public class PlayersGUI extends JavaPlugin implements Listener {
             player.sendMessage("§cليس لديك صلاحية!");
             return true;
         }
-        openPlayersMenu(player);
+        openPlayersMenu(player, 0); // فتح الصفحة الأولى
         return true;
     }
 
-    private void openPlayersMenu(Player viewer) {
-        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
-        int size = Math.min(54, Math.max(9, (int) Math.ceil(online.size() / 9.0) * 9));
-        Inventory inv = Bukkit.createInventory(null, size, MAIN_TITLE);
+    // 1. فتح القائمة عن طريق البوصلة (كليك يمين)
+    @EventHandler
+    public void onRightClick(PlayerInteractEvent e) {
+        Player player = e.getPlayer();
+        // إذا كان ماسك بوصلة وضغط كليك يمين
+        if ((e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK) 
+                && player.getInventory().getItemInMainHand().getType() == Material.COMPASS) {
+            
+            if (player.hasPermission("playersgui.use")) {
+                e.setCancelled(true); // يمنع استخدام البوصلة على البلوكات
+                openPlayersMenu(player, 0);
+            }
+        }
+    }
 
-        for (Player p : online) {
+    // 2. دالة فتح القائمة الرئيسية (مع نظام الصفحات)
+    private void openPlayersMenu(Player viewer, int page) {
+        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
+        int playersPerPage = 45; // 45 لاعب بالصفحة (الباقي أزرار)
+        int totalPages = (int) Math.ceil((double) online.size() / playersPerPage);
+        if (totalPages == 0) totalPages = 1;
+
+        // التأكد من رقم الصفحة
+        if (page < 0) page = 0;
+        if (page >= totalPages) page = totalPages - 1;
+
+        // إنشاء القائمة بحجم 54 دائماً عشان الأزرار
+        String title = MAIN_TITLE + " §7(" + (page + 1) + "/" + totalPages + ")";
+        Inventory inv = Bukkit.createInventory(null, 54, title);
+
+        int startIndex = page * playersPerPage;
+        int endIndex = Math.min(startIndex + playersPerPage, online.size());
+
+        // تعبئة رؤوس اللاعبين
+        for (int i = startIndex; i < endIndex; i++) {
+            Player p = online.get(i);
             ItemStack head = new ItemStack(Material.PLAYER_HEAD);
             SkullMeta meta = (SkullMeta) head.getItemMeta();
-            meta.setOwningPlayer(p);
-            meta.setDisplayName("§a" + p.getName());
-            List<String> lore = new ArrayList<>();
-            lore.add("§7اضغط لإدارة اللاعب");
-            if (muted.contains(p.getUniqueId())) lore.add("§c✔ مكتوم");
-            meta.setLore(lore);
-            head.setItemMeta(meta);
-            inv.addItem(head);
+            if (meta != null) {
+                meta.setOwningPlayer(p);
+                meta.setDisplayName("§a" + p.getName());
+                List<String> lore = new ArrayList<>();
+                lore.add("§7اضغط لإدارة اللاعب");
+                if (muted.contains(p.getUniqueId())) lore.add("§c✔ مكتوم");
+                meta.setLore(lore);
+                head.setItemMeta(meta);
+            }
+            inv.setItem(i - startIndex, head);
         }
+
+        // أزرار التنقل (السابق والتالي)
+        if (page > 0) {
+            inv.setItem(45, item(Material.ARROW, "§a◀ الصفحة السابقة", "§7اذهب للصفحة السابقة"));
+        }
+        if (page < totalPages - 1) {
+            inv.setItem(53, item(Material.ARROW, "§aالصفحة التالية ▶", "§7اذهب للصفحة التالية"));
+        }
+
         viewer.openInventory(inv);
     }
 
+    // 3. دالة فتح قائمة الخيارات (إدارة اللاعب)
     private void openActionsMenu(Player viewer, Player target) {
         Inventory inv = Bukkit.createInventory(null, 27, ACTION_TITLE + target.getName());
-        inv.setItem(10, item(Material.BARRIER,     "§cحظر (Ban)",      "§7حظر اللاعب نهائياً"));
-        inv.setItem(11, item(Material.ENDER_PEARL, "§bانتقال (Teleport)", "§7انتقل إلى موقع اللاعب"));
-        inv.setItem(12, item(Material.LEAD,        "§dسحب (Bring)",    "§7اسحب اللاعب إلى موقعك"));
-        inv.setItem(14, item(Material.IRON_BOOTS,  "§eطرد (Kick)",     "§7طرد اللاعب من السيرفر"));
-        inv.setItem(16, item(Material.NAME_TAG,    "§6كتم/إلغاء (Mute)", "§7كتم اللاعب أو إلغاء كتمه"));
+        
+        inv.setItem(10, item(Material.BARRIER,     "§cحظر (Ban)",          "§7حظر اللاعب نهائياً"));
+        inv.setItem(11, item(Material.ENDER_PEARL, "§bانتقال (Teleport)",  "§7انتقل إلى موقع اللاعب"));
+        inv.setItem(12, item(Material.LEAD,        "§dسحب (Bring)",        "§7اسحب اللاعب إلى موقعك"));
+        inv.setItem(14, item(Material.IRON_BOOTS,  "§eطرد (Kick)",         "§7طرد اللاعب من السيرفر"));
+        inv.setItem(15, item(Material.BEDROCK,     "§4حظر الآيبي (Ban IP)","§7حظر الآيبي الخاص باللاعب"));
+        inv.setItem(16, item(Material.NAME_TAG,    "§6كتم/إلغاء (Mute)",   "§7كتم اللاعب أو إلغاء كتمه"));
+        
         viewer.openInventory(inv);
     }
 
+    // دالة مساعدة لصنع الأغراض
     private ItemStack item(Material mat, String name, String lore) {
         ItemStack item = new ItemStack(mat);
         ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(name);
-        meta.setLore(Collections.singletonList(lore));
-        item.setItemMeta(meta);
+        if (meta != null) {
+            meta.setDisplayName(name);
+            meta.setLore(Collections.singletonList(lore));
+            item.setItemMeta(meta);
+        }
         return item;
     }
 
+    // 4. التعامل مع الضغطات
     @EventHandler
     public void onInventoryClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player player)) return;
         String title = e.getView().getTitle();
+        ItemStack current = e.getCurrentItem();
 
-        if (title.equals(MAIN_TITLE)) {
+        // --- إذا كان في القائمة الرئيسية ---
+        if (title.startsWith(MAIN_TITLE)) {
             e.setCancelled(true);
-            ItemStack current = e.getCurrentItem();
-            if (current == null || current.getType() != Material.PLAYER_HEAD) return;
+            if (current == null || current.getType() == Material.AIR) return;
 
-            String name = ChatColor.stripColor(current.getItemMeta().getDisplayName());
-            Player target = Bukkit.getPlayerExact(name);
-            if (target == null) {
-                player.sendMessage("§cهذا اللاعب خرج من السيرفر!");
-                player.closeInventory();
-                return;
+            // إذا ضغط على رأس لاعب
+            if (current.getType() == Material.PLAYER_HEAD) {
+                SkullMeta meta = (SkullMeta) current.getItemMeta();
+                if (meta != null && meta.getOwningPlayer() != null) {
+                    Player target = meta.getOwningPlayer().getPlayer();
+                    if (target != null && target.isOnline()) {
+                        openActionsMenu(player, target);
+                    } else {
+                        player.sendMessage("§cهذا اللاعب خرج من السيرفر!");
+                        player.closeInventory();
+                    }
+                }
             }
-            openActionsMenu(player, target);
+            // إذا ضغط على أزرار التنقل
+            else if (current.getType() == Material.ARROW) {
+                int currentPage = 0;
+                try {
+                    // استخراج رقم الصفحة من العنوان
+                    String pageStr = title.split("\\(")[1].split("/")[0];
+                    currentPage = Integer.parseInt(pageStr) - 1;
+                } catch (Exception ignored) {}
+
+                if (current.getItemMeta().getDisplayName().contains("التالية")) {
+                    openPlayersMenu(player, currentPage + 1);
+                } else if (current.getItemMeta().getDisplayName().contains("السابقة")) {
+                    openPlayersMenu(player, currentPage - 1);
+                }
+            }
         }
+        // --- إذا كان في قائمة الإدارة ---
         else if (title.startsWith(ACTION_TITLE)) {
             e.setCancelled(true);
-            ItemStack current = e.getCurrentItem();
-            if (current == null) return;
+            if (current == null || current.getType() == Material.AIR) return;
 
             String targetName = title.substring(ACTION_TITLE.length());
             Player target = Bukkit.getPlayerExact(targetName);
@@ -134,6 +206,18 @@ public class PlayersGUI extends JavaPlugin implements Listener {
                           .addBan(target.getName(), "§cتم حظرك من السيرفر!", null, player.getName());
                     target.kickPlayer("§cتم حظرك من السيرفر!");
                     player.sendMessage("§aتم حظر " + target.getName());
+                    player.closeInventory();
+                }
+                case BEDROCK -> { // حظر الآيبي
+                    if (target.getAddress() != null && target.getAddress().getAddress() != null) {
+                        String ip = target.getAddress().getAddress().getHostAddress();
+                        Bukkit.getBanList(BanList.Type.IP)
+                              .addBan(ip, "§cتم حظر الآيبي الخاص بك!", null, player.getName());
+                        target.kickPlayer("§cتم حظر الآيبي الخاص بك!");
+                        player.sendMessage("§4تم حظر الآيبي: §c" + ip);
+                    } else {
+                        player.sendMessage("§cلا يمكن حظر الآيبي (اللاعب غير متصل).");
+                    }
                     player.closeInventory();
                 }
                 case ENDER_PEARL -> {
