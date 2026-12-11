@@ -2,7 +2,6 @@ package com.example.playersgui;
 
 import org.bukkit.BanList;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -25,20 +24,23 @@ public class PlayersGUI extends JavaPlugin implements Listener {
 
     private static final String MAIN_TITLE = "§8قائمة اللاعبين";
     private static final String ACTION_TITLE = "§8إدارة: ";
+    private static final String BAN_TITLE = "§8حظر: ";
 
     private final Set<UUID> muted = new HashSet<>();
 
     @Override
     public void onEnable() {
         Bukkit.getPluginManager().registerEvents(this, this);
+        // تحميل قائمة المكتومين من ملف الإعدادات
         for (String s : getConfig().getStringList("muted")) {
             try { muted.add(UUID.fromString(s)); } catch (IllegalArgumentException ignored) {}
         }
-        getLogger().info("PlayersGUI تم تشغيله بنجاح!");
+        getLogger().info("§aPlayersGUI تم تشغيله بنجاح!");
     }
 
     @Override
     public void onDisable() {
+        // حفظ قائمة المكتومين في ملف الإعدادات
         List<String> list = new ArrayList<>();
         for (UUID uuid : muted) list.add(uuid.toString());
         getConfig().set("muted", list);
@@ -48,11 +50,11 @@ public class PlayersGUI extends JavaPlugin implements Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("هذا الأمر للاعبين فقط!");
+            sender.sendMessage("§cهذا الأمر للاعبين فقط!");
             return true;
         }
         if (!player.hasPermission("playersgui.use")) {
-            player.sendMessage("§cليس لديك صلاحية!");
+            player.sendMessage("§cليس لديك صلاحية لاستخدام هذا الأمر!");
             return true;
         }
         openPlayersMenu(player, 0); // فتح الصفحة الأولى
@@ -63,29 +65,26 @@ public class PlayersGUI extends JavaPlugin implements Listener {
     @EventHandler
     public void onRightClick(PlayerInteractEvent e) {
         Player player = e.getPlayer();
-        // إذا كان ماسك بوصلة وضغط كليك يمين
         if ((e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK) 
                 && player.getInventory().getItemInMainHand().getType() == Material.COMPASS) {
             
             if (player.hasPermission("playersgui.use")) {
-                e.setCancelled(true); // يمنع استخدام البوصلة على البلوكات
+                e.setCancelled(true); // يمنع فتح الصناديق بالبوصلة
                 openPlayersMenu(player, 0);
             }
         }
     }
 
-    // 2. دالة فتح القائمة الرئيسية (مع نظام الصفحات)
+    // 2. دالة فتح القائمة الرئيسية (نظام الصفحات)
     private void openPlayersMenu(Player viewer, int page) {
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
-        int playersPerPage = 45; // 45 لاعب بالصفحة (الباقي أزرار)
+        int playersPerPage = 45; // 45 لاعب بالصفحة (آخر 9 خانات للأزرار)
         int totalPages = (int) Math.ceil((double) online.size() / playersPerPage);
         if (totalPages == 0) totalPages = 1;
 
-        // التأكد من رقم الصفحة
         if (page < 0) page = 0;
         if (page >= totalPages) page = totalPages - 1;
 
-        // إنشاء القائمة بحجم 54 دائماً عشان الأزرار
         String title = MAIN_TITLE + " §7(" + (page + 1) + "/" + totalPages + ")";
         Inventory inv = Bukkit.createInventory(null, 54, title);
 
@@ -109,13 +108,9 @@ public class PlayersGUI extends JavaPlugin implements Listener {
             inv.setItem(i - startIndex, head);
         }
 
-        // أزرار التنقل (السابق والتالي)
-        if (page > 0) {
-            inv.setItem(45, item(Material.ARROW, "§a◀ الصفحة السابقة", "§7اذهب للصفحة السابقة"));
-        }
-        if (page < totalPages - 1) {
-            inv.setItem(53, item(Material.ARROW, "§aالصفحة التالية ▶", "§7اذهب للصفحة التالية"));
-        }
+        // أزرار التنقل
+        if (page > 0) inv.setItem(45, item(Material.ARROW, "§a◀ الصفحة السابقة", "§7اذهب للصفحة السابقة"));
+        if (page < totalPages - 1) inv.setItem(53, item(Material.ARROW, "§aالصفحة التالية ▶", "§7اذهب للصفحة التالية"));
 
         viewer.openInventory(inv);
     }
@@ -124,13 +119,25 @@ public class PlayersGUI extends JavaPlugin implements Listener {
     private void openActionsMenu(Player viewer, Player target) {
         Inventory inv = Bukkit.createInventory(null, 27, ACTION_TITLE + target.getName());
         
-        inv.setItem(10, item(Material.BARRIER,     "§cحظر (Ban)",          "§7حظر اللاعب نهائياً"));
+        inv.setItem(10, item(Material.BARRIER,     "§cحظر (Ban)",          "§7اضغط لاختيار مدة ونوع الحظر"));
         inv.setItem(11, item(Material.ENDER_PEARL, "§bانتقال (Teleport)",  "§7انتقل إلى موقع اللاعب"));
         inv.setItem(12, item(Material.LEAD,        "§dسحب (Bring)",        "§7اسحب اللاعب إلى موقعك"));
         inv.setItem(14, item(Material.IRON_BOOTS,  "§eطرد (Kick)",         "§7طرد اللاعب من السيرفر"));
-        inv.setItem(15, item(Material.BEDROCK,     "§4حظر الآيبي (Ban IP)","§7حظر الآيبي الخاص باللاعب"));
         inv.setItem(16, item(Material.NAME_TAG,    "§6كتم/إلغاء (Mute)",   "§7كتم اللاعب أو إلغاء كتمه"));
         
+        viewer.openInventory(inv);
+    }
+
+    // 4. دالة فتح قائمة الحظر (المدة والنوع)
+    private void openBanMenu(Player viewer, Player target) {
+        Inventory inv = Bukkit.createInventory(null, 27, BAN_TITLE + target.getName());
+
+        inv.setItem(10, item(Material.CLOCK, "§eحظر ليوم واحد", "§7حظر اللاعب والآيبي لمدة 24 ساعة"));
+        inv.setItem(11, item(Material.CLOCK, "§eحظر لمدة 7 أيام", "§7حظر اللاعب والآيبي لمدة أسبوع"));
+        inv.setItem(12, item(Material.CLOCK, "§eحظر لمدة 30 يوم", "§7حظر اللاعب والآيبي لمدة شهر"));
+        inv.setItem(13, item(Material.BARRIER, "§4حظر دائم (Permanent)", "§7حظر اللاعب والآيبي نهائياً"));
+        inv.setItem(16, item(Material.BEDROCK, "§cحظر الآيبي فقط (دائم)", "§7حظر الآيبي نهائياً بدون حظر الاسم"));
+
         viewer.openInventory(inv);
     }
 
@@ -146,19 +153,18 @@ public class PlayersGUI extends JavaPlugin implements Listener {
         return item;
     }
 
-    // 4. التعامل مع الضغطات
+    // 5. التعامل مع الضغطات داخل القوائم
     @EventHandler
     public void onInventoryClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player player)) return;
         String title = e.getView().getTitle();
         ItemStack current = e.getCurrentItem();
 
-        // --- إذا كان في القائمة الرئيسية ---
+        // --- القائمة الرئيسية ---
         if (title.startsWith(MAIN_TITLE)) {
             e.setCancelled(true);
             if (current == null || current.getType() == Material.AIR) return;
 
-            // إذا ضغط على رأس لاعب
             if (current.getType() == Material.PLAYER_HEAD) {
                 SkullMeta meta = (SkullMeta) current.getItemMeta();
                 if (meta != null && meta.getOwningPlayer() != null) {
@@ -171,11 +177,9 @@ public class PlayersGUI extends JavaPlugin implements Listener {
                     }
                 }
             }
-            // إذا ضغط على أزرار التنقل
             else if (current.getType() == Material.ARROW) {
                 int currentPage = 0;
                 try {
-                    // استخراج رقم الصفحة من العنوان
                     String pageStr = title.split("\\(")[1].split("/")[0];
                     currentPage = Integer.parseInt(pageStr) - 1;
                 } catch (Exception ignored) {}
@@ -187,7 +191,7 @@ public class PlayersGUI extends JavaPlugin implements Listener {
                 }
             }
         }
-        // --- إذا كان في قائمة الإدارة ---
+        // --- قائمة الإدارة ---
         else if (title.startsWith(ACTION_TITLE)) {
             e.setCancelled(true);
             if (current == null || current.getType() == Material.AIR) return;
@@ -201,25 +205,7 @@ public class PlayersGUI extends JavaPlugin implements Listener {
             }
 
             switch (current.getType()) {
-                case BARRIER -> {
-                    Bukkit.getBanList(BanList.Type.NAME)
-                          .addBan(target.getName(), "§cتم حظرك من السيرفر!", null, player.getName());
-                    target.kickPlayer("§cتم حظرك من السيرفر!");
-                    player.sendMessage("§aتم حظر " + target.getName());
-                    player.closeInventory();
-                }
-                case BEDROCK -> { // حظر الآيبي
-                    if (target.getAddress() != null && target.getAddress().getAddress() != null) {
-                        String ip = target.getAddress().getAddress().getHostAddress();
-                        Bukkit.getBanList(BanList.Type.IP)
-                              .addBan(ip, "§cتم حظر الآيبي الخاص بك!", null, player.getName());
-                        target.kickPlayer("§cتم حظر الآيبي الخاص بك!");
-                        player.sendMessage("§4تم حظر الآيبي: §c" + ip);
-                    } else {
-                        player.sendMessage("§cلا يمكن حظر الآيبي (اللاعب غير متصل).");
-                    }
-                    player.closeInventory();
-                }
+                case BARRIER -> openBanMenu(player, target); // فتح قائمة الحظر
                 case ENDER_PEARL -> {
                     player.teleport(target.getLocation());
                     player.sendMessage("§aتم نقلك إلى " + target.getName());
@@ -250,8 +236,73 @@ public class PlayersGUI extends JavaPlugin implements Listener {
                 default -> {}
             }
         }
+        // --- قائمة الحظر (المدة) ---
+        else if (title.startsWith(BAN_TITLE)) {
+            e.setCancelled(true);
+            if (current == null || current.getType() == Material.AIR) return;
+
+            String targetName = title.substring(BAN_TITLE.length());
+            Player target = Bukkit.getPlayerExact(targetName);
+            if (target == null) {
+                player.sendMessage("§cهذا اللاعب خرج من السيرفر!");
+                player.closeInventory();
+                return;
+            }
+
+            Calendar cal = Calendar.getInstance();
+            Date expires = null; // null يعني حظر دائم
+            String reason = "§cتم حظرك بواسطة الإدارة!";
+            String ip = target.getAddress() != null && target.getAddress().getAddress() != null 
+                        ? target.getAddress().getAddress().getHostAddress() : null;
+
+            switch (current.getType()) {
+                case CLOCK -> {
+                    String name = current.getItemMeta().getDisplayName();
+                    if (name.contains("يوم واحد")) {
+                        cal.add(Calendar.DAY_OF_MONTH, 1);
+                        reason = "§cتم حظرك لمدة يوم واحد!";
+                    } else if (name.contains("7 أيام")) {
+                        cal.add(Calendar.DAY_OF_MONTH, 7);
+                        reason = "§cتم حظرك لمدة 7 أيام!";
+                    } else if (name.contains("30 يوم")) {
+                        cal.add(Calendar.DAY_OF_MONTH, 30);
+                        reason = "§cتم حظرك لمدة 30 يوم!";
+                    }
+                    expires = cal.getTime();
+                    
+                    Bukkit.getBanList(BanList.Type.NAME).addBan(target.getName(), reason, expires, player.getName());
+                    if (ip != null) Bukkit.getBanList(BanList.Type.IP).addBan(ip, reason, expires, player.getName());
+                    
+                    target.kickPlayer(reason);
+                    player.sendMessage("§aتم حظر " + target.getName() + " (والآيبي) مؤقتاً.");
+                    player.closeInventory();
+                }
+                case BARRIER -> { // حظر دائم
+                    reason = "§4تم حظرك نهائياً من السيرفر!";
+                    Bukkit.getBanList(BanList.Type.NAME).addBan(target.getName(), reason, null, player.getName());
+                    if (ip != null) Bukkit.getBanList(BanList.Type.IP).addBan(ip, reason, null, player.getName());
+                    
+                    target.kickPlayer(reason);
+                    player.sendMessage("§4تم حظر " + target.getName() + " (والآيبي) نهائياً.");
+                    player.closeInventory();
+                }
+                case BEDROCK -> { // حظر الآيبي فقط
+                    if (ip != null) {
+                        reason = "§4تم حظر الآيبي الخاص بك نهائياً!";
+                        Bukkit.getBanList(BanList.Type.IP).addBan(ip, reason, null, player.getName());
+                        target.kickPlayer(reason);
+                        player.sendMessage("§4تم حظر الآيبي: §c" + ip + " §4نهائياً.");
+                    } else {
+                        player.sendMessage("§cلا يمكن حظر الآيبي (اللاعب غير متصل).");
+                    }
+                    player.closeInventory();
+                }
+                default -> {}
+            }
+        }
     }
 
+    // 6. منع المكتومين من الكتابة
     @EventHandler
     public void onChat(AsyncPlayerChatEvent e) {
         if (muted.contains(e.getPlayer().getUniqueId())) {
