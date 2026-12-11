@@ -1,0 +1,14 @@
+name: PlayersGUI
+version: 1.0.0
+main: com.example.playersgui.PlayersGUI
+api-version: '1.20'
+author: You
+commands:
+  players:
+    description: يفتح قائمة اللاعبين
+    usage: /players
+    permission: playersgui.use
+permissions:
+  playersgui.use:
+    description: يسمح باستخدام أمر /players
+    default: op
